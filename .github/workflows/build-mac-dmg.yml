@@ -1,4 +1,4 @@
-name: Build macOS DMG Release
+name: Publish macOS DMG Release
 
 on:
   workflow_dispatch:
@@ -12,32 +12,23 @@ permissions:
   contents: write
 
 jobs:
-  build-dmg:
-    runs-on: macos-latest
+  publish-dmg:
+    runs-on: ubuntu-latest
     steps:
       - name: Download macOS ZIP from SafeExam
         run: |
           curl -fL "https://github.com/codeflixlabs/SafeExam/releases/download/${{ inputs.version }}/CFLSandboxExam-macOS-universal.zip" -o SafeExam.zip
 
-      - name: Extract .app bundle
+      - name: Extract DMG from ZIP
         run: |
-          mkdir -p extracted dmg-staging
-          ditto -xk SafeExam.zip extracted
-          APP_PATH=$(find extracted -maxdepth 3 -name "*.app" -print -quit)
-          if [ -z "$APP_PATH" ]; then
-            echo "No .app bundle found in zip"
+          mkdir -p extracted
+          unzip -q SafeExam.zip -d extracted
+          DMG_PATH=$(find extracted -type f -iname "*.dmg" | head -n 1)
+          if [ -z "$DMG_PATH" ]; then
+            echo "No .dmg file found inside SafeExam.zip"
             exit 1
           fi
-          cp -R "$APP_PATH" dmg-staging/
-          ln -s /Applications dmg-staging/Applications
-
-      - name: Create DMG
-        run: |
-          hdiutil create \
-            -volname "CFLSandboxExam" \
-            -srcfolder dmg-staging \
-            -ov -format UDZO \
-            "CFLSandboxExam-macOS-universal.dmg"
+          echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
 
       - name: Publish Separate macOS Release
         env:
@@ -45,9 +36,9 @@ jobs:
         run: |
           TAG="mac-${{ inputs.version }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "CFLSandboxExam-macOS-universal.dmg" --clobber
+            gh release upload "$TAG" "$DMG_PATH" --clobber
           else
-            gh release create "$TAG" "CFLSandboxExam-macOS-universal.dmg" \
+            gh release create "$TAG" "$DMG_PATH" \
               --title "SafeExam macOS ${{ inputs.version }}" \
-              --notes "macOS Universal DMG packaged from SafeExam ${{ inputs.version }}"
+              --notes "macOS DMG extracted from SafeExam ${{ inputs.version }}"
           fi
