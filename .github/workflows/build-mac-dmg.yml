@@ -35,10 +35,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="mac-${{ inputs.version }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DMG_PATH" --clobber
+          REPO="${{ github.repository }}"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG_PATH" --repo "$REPO" --clobber
           else
             gh release create "$TAG" "$DMG_PATH" \
+              --repo "$REPO" \
               --title "SafeExam macOS ${{ inputs.version }}" \
               --notes "macOS DMG extracted from SafeExam ${{ inputs.version }}"
           fi
