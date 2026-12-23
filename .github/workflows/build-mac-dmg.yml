@@ -1,0 +1,53 @@
+name: Build macOS DMG Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'SafeExam version tag (e.g. v1.4.0)'
+        required: true
+        default: 'v1.4.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Download macOS ZIP from SafeExam
+        run: |
+          curl -fL "https://github.com/codeflixlabs/SafeExam/releases/download/${{ inputs.version }}/CFLSandboxExam-macOS-universal.zip" -o SafeExam.zip
+
+      - name: Extract .app bundle
+        run: |
+          mkdir -p extracted dmg-staging
+          ditto -xk SafeExam.zip extracted
+          APP_PATH=$(find extracted -maxdepth 3 -name "*.app" -print -quit)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in zip"
+            exit 1
+          fi
+          cp -R "$APP_PATH" dmg-staging/
+          ln -s /Applications dmg-staging/Applications
+
+      - name: Create DMG
+        run: |
+          hdiutil create \
+            -volname "CFLSandboxExam" \
+            -srcfolder dmg-staging \
+            -ov -format UDZO \
+            "CFLSandboxExam-macOS-universal.dmg"
+
+      - name: Publish Separate macOS Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="mac-${{ inputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "CFLSandboxExam-macOS-universal.dmg" --clobber
+          else
+            gh release create "$TAG" "CFLSandboxExam-macOS-universal.dmg" \
+              --title "SafeExam macOS ${{ inputs.version }}" \
+              --notes "macOS Universal DMG packaged from SafeExam ${{ inputs.version }}"
+          fi
